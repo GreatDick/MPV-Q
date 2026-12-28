@@ -102,6 +102,8 @@ const DEFAULT_SETTINGS = {
     fontSize: 48,
     color: '#FFFFFF',
     borderColor: '#000000',
+    outlineSize: 2.5,
+    marginY: 40,
     preferredLangs: 'zh,en,chi,eng',
     encoding: 'UTF-8'
   },
@@ -705,6 +707,14 @@ class ConfigManager {
   }
 
   getRecentFiles() { return (this.settings.playback.recentFiles || []).slice(); }
+
+  /** 清空最近播放记录（只改这一项，避免覆盖同时更新的其它设置）。 */
+  clearRecentFiles() {
+    const next = cloneJson(this.settings);
+    if (!isPlainObject(next.playback)) next.playback = {};
+    next.playback.recentFiles = [];
+    try { this._persist(next); return true; } catch (e) { return false; }
+  }
 
   /** 读取某个稳定来源保存的续播位置；没有有效记录时返回 null。 */
   getResumePosition(key) {

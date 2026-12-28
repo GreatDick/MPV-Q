@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('mpvq', {
   updateDownloadUrl: () => ipcRenderer.invoke('app:update-download-url'),
   onUpdateEvent: (cb) => ipcRenderer.on('update-event', (_e, type, data) => cb(type, data)),
   getRecentFiles: () => ipcRenderer.invoke('app:get-recent-files'),
+  clearRecentFiles: () => ipcRenderer.invoke('app:clear-recent-files'),
   replayRecent: (index) => ipcRenderer.invoke('app:replay-recent', index),
   replayCurrent: () => ipcRenderer.invoke('app:replay-current'),
 

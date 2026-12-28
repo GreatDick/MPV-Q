@@ -2001,6 +2001,8 @@ function applySettingsToMpv(prev, force) {
   set('sub-font-size', s.subtitle.fontSize);
   set('sub-color', s.subtitle.color);
   set('sub-border-color', s.subtitle.borderColor);
+  set('sub-border-size', s.subtitle.outlineSize);
+  set('sub-margin-y', s.subtitle.marginY);
   set('slang', s.subtitle.preferredLangs);
   set('sub-codepage', s.subtitle.encoding);
   if (changed(x => x.interface.showOsc)) {
@@ -2776,6 +2778,7 @@ function registerIpc() {
     return videoContainer.simulateRealDoubleClick();
   });
   ipcMain.handle('app:get-recent-files', () => config.getRecentFiles());
+  ipcMain.handle('app:clear-recent-files', () => config.clearRecentFiles());
   ipcMain.handle('app:replay-recent', async (_e, index) => {
     const list = config.getRecentFiles();
     // 指定序号时只尝试对应条目；未指定（播放键/空格/右键「重新播放最近视频」）时逐个尝试，

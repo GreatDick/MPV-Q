@@ -74,7 +74,7 @@ class ContextMenu {
     // 最近播放
     const recent = (this.h.getRecent && this.h.getRecent()) || [];
     const recentItems = recent.length
-      ? recent.slice(0, 10).map((f, i) => {
+      ? recent.slice(0, 20).map((f, i) => {
         let label;
         if (/^mpvq-nas:\/\//i.test(f)) {
           try { label = decodeURIComponent(String(f).split('/').pop() || f); }
@@ -83,7 +83,7 @@ class ContextMenu {
           label = /^[a-z][a-z0-9+.-]*:\/\//i.test(f) ? f : (String(f).split(/[\\/]/).pop() || f);
         }
         return this.item(label.length > 56 ? label.slice(0, 26) + '…' + label.slice(-27) : label, `recent:${i}`);
-      })
+      }).concat([this.sep(), this.item('清空最近播放记录', 'recent-clear')])
       : [this.item('暂无最近播放', 'noop', false)];
     // 睡眠定时（到点自动暂停播放）
     const sleepRem = (this.h.player && typeof this.h.player.getSleepTimer === 'function')
@@ -180,7 +180,9 @@ class ContextMenu {
           this.item('对比度 +5', 'adjust:contrast:5', playing),
           this.item('对比度 -5', 'adjust:contrast:-5', playing),
           this.item('饱和度 +5', 'adjust:saturation:5', playing),
-          this.item('饱和度 -5', 'adjust:saturation:-5', playing)
+          this.item('饱和度 -5', 'adjust:saturation:-5', playing),
+          this.sep(),
+          this.item('重置画面调节', 'adjust-reset', playing)
         ])
       ]),
 
@@ -192,7 +194,8 @@ class ContextMenu {
         this.check('静音\tM', 'mute', !!s.mute),
         this.sep(),
         this.item('音频延迟 +0.1 秒', 'audio-delay:0.1', playing),
-        this.item('音频延迟 -0.1 秒', 'audio-delay:-0.1', playing)
+        this.item('音频延迟 -0.1 秒', 'audio-delay:-0.1', playing),
+        this.item('重置音频延迟', 'audio-delay-reset', playing)
       ]),
 
       this.sub('字幕', [
@@ -206,7 +209,8 @@ class ContextMenu {
         ], playing),
         this.sep(),
         this.item('字幕延迟 +0.1 秒', 'sub-delay:0.1', playing),
-        this.item('字幕延迟 -0.1 秒', 'sub-delay:-0.1', playing)
+        this.item('字幕延迟 -0.1 秒', 'sub-delay:-0.1', playing),
+        this.item('重置字幕延迟', 'sub-delay-reset', playing)
       ]),
 
       this.sep(),
@@ -280,6 +284,10 @@ class ContextMenu {
       const ok = await api.replayRecent(idx);
       return this.h.toast(ok ? '已重新打开最近播放的视频' : '没有可重新播放的最近视频');
     }
+    if (id === 'recent-clear') {
+      const ok = this.h.clearRecent ? await this.h.clearRecent() : await api.clearRecentFiles();
+      return this.h.toast(ok ? '已清空最近播放记录' : '清空最近播放记录失败');
+    }
     if (id.startsWith('chapter:')) {
       return mpv('set_property', ['chapter', Number(id.slice(8))]);
     }
@@ -350,11 +358,23 @@ class ContextMenu {
       return;
     }
     if (id.startsWith('volume:')) return mpv('add', ['volume', Number(id.slice(7))]);
+    if (id === 'adjust-reset') {
+      await Promise.all([['brightness', 0], ['contrast', 0], ['saturation', 0]].map(([prop, val]) => mpv('set_property', [prop, val])));
+      return this.h.toast('已重置画面调节');
+    }
     if (id.startsWith('adjust:')) {
       const [, prop, delta] = id.split(':');
       return mpv('add', [prop, Number(delta)]);
     }
+    if (id === 'audio-delay-reset') {
+      await mpv('set_property', ['audio-delay', 0]);
+      return this.h.toast('已重置音频延迟');
+    }
     if (id.startsWith('audio-delay:')) return mpv('add', ['audio-delay', Number(id.slice(12))]);
+    if (id === 'sub-delay-reset') {
+      await mpv('set_property', ['sub-delay', 0]);
+      return this.h.toast('已重置字幕延迟');
+    }
     if (id.startsWith('sub-delay:')) return mpv('add', ['sub-delay', Number(id.slice(10))]);
     if (id.startsWith('aid:')) return mpv('set_property', ['aid', id.slice(4) === 'no' ? 'no' : Number(id.slice(4))]);
     if (id.startsWith('sid:')) return mpv('set_property', ['sid', id.slice(4) === 'no' ? 'no' : Number(id.slice(4))]);

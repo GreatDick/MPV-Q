@@ -130,7 +130,6 @@ function startMock() {
 
   // 不访问 api.github.com：仅通过 Releases 静态清单（release 下载域名）检查更新
   try {
-    const savedApi = process.env.MPVQ_UPDATE_API_BASE;
     delete process.env.MPVQ_UPDATE_API_BASE;
     process.env.MPVQ_UPDATE_MANIFEST_URL = `http://127.0.0.1:${PORT}/releases/latest/download/update-manifest.json`;
     const viaManifest = await updater.checkUpdate('1.7.3', process.arch);

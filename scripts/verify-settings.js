@@ -137,6 +137,47 @@ const props = async (ws, names) => jev(ws,
     check('声道数写入 mpv', p['audio-channels'] === '5.1', JSON.stringify(p['audio-channels']));
     check('响度归一化挂载 mpv 滤镜', JSON.stringify(p.af).includes('loudnorm'), JSON.stringify(p.af));
 
+    // 3b. 新增字幕样式参数真实写入 mpv
+    await set(ws, { subtitle: { outlineSize: 4.5, marginY: 72 } });
+    p = await props(ws, ['sub-border-size', 'sub-margin-y']);
+    check('字幕描边粗细写入 mpv', Math.abs(Number(p['sub-border-size']) - 4.5) < 0.05, JSON.stringify(p));
+    check('字幕底部边距写入 mpv', Math.abs(Number(p['sub-margin-y']) - 72) < 0.5, JSON.stringify(p));
+
+    // 3c. 音频设备从 mpv audio-device-list 动态生成下拉选项
+    await ev(ws, `window.mpvq.settingsOpen('audio'); true`);
+    const stTarget = await targetOf(t => t.type === 'page' && t.url.includes('settings.html'));
+    check('音频设置窗口可打开', !!stTarget);
+    if (stTarget) {
+      const sws = await openWs(stTarget.webSocketDebuggerUrl);
+      let audioUi = { hasDd: false, opts: [], refresh: false };
+      for (let i = 0; i < 60; i++) {
+        audioUi = await jev(sws, `JSON.stringify({hasDd:!!document.querySelector('.dd[data-key="audio.audioDevice"]'),opts:Array.from(document.querySelectorAll('.dd[data-key="audio.audioDevice"] .dd-list button')).map(b=>b.dataset.value),refresh:!!document.querySelector('[data-audio-refresh]')})`);
+        if (audioUi.hasDd) break;
+        await sleep(200);
+      }
+      check('设置页音频设备显示为动态下拉框', audioUi.hasDd && audioUi.opts.includes('auto') && audioUi.refresh, JSON.stringify(audioUi));
+      sws.close();
+      await ev(ws, `window.mpvq.settingsClose(); true`);
+      await sleep(300);
+    }
+
+    // 3d. 清空最近播放记录与右键重置画面/延迟
+    await set(ws, { playback: { recentFiles: [LONG_MEDIA, MEDIA] } });
+    const clr = await ev(ws, `window.mpvq.clearRecentFiles().then(v=>String(v))`);
+    await sleep(200);
+    const recAfter = await ev(ws, `window.mpvq.getRecentFiles().then(l=>JSON.stringify(l))`);
+    check('清空最近播放记录生效', clr === 'true' && recAfter === '[]', `clr=${clr} rec=${recAfter}`);
+    await ev(ws, `Promise.all([window.mpvq.mpv('set_property',['brightness',20]),window.mpvq.mpv('set_property',['contrast',15]),window.mpvq.mpv('set_property',['audio-delay',0.5]),window.mpvq.mpv('set_property',['sub-delay',-0.4])]).then(()=>true)`);
+    await sleep(200);
+    await ev(ws, `window.__mpvq.contextMenu.run('adjust-reset'); true`);
+    await ev(ws, `window.__mpvq.contextMenu.run('audio-delay-reset'); true`);
+    await ev(ws, `window.__mpvq.contextMenu.run('sub-delay-reset'); true`);
+    await sleep(300);
+    p = await props(ws, ['brightness', 'contrast', 'audio-delay', 'sub-delay']);
+    check('右键菜单可重置画面调节与音字幕延迟',
+      Math.abs(Number(p.brightness)) < 0.01 && Math.abs(Number(p.contrast)) < 0.01 &&
+      Math.abs(Number(p['audio-delay'])) < 0.01 && Math.abs(Number(p['sub-delay'])) < 0.01, JSON.stringify(p));
+
     // 4. 状态栏立即生效
     await set(ws, { interface: { showStatusBar: false } });
     let ui = await jev(ws, `JSON.stringify({display:document.getElementById('statusbar').style.display})`);

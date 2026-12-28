@@ -55,6 +55,7 @@
   }
   const contextMenu = new ContextMenu(api, player, {
     openDialog, showAbout, showMediaInfo, settings: settingsProxy, setStatusBar, togglePlaylist, clearPlaylist,
+    clearRecent: async () => { const ok = await api.clearRecentFiles(); if (ok) refreshRecent(); return ok; },
     openUrlDialog, toast, player, stop: () => player.stop(), getRecent: () => recentFiles
   });
 

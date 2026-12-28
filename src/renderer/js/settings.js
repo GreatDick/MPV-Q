@@ -78,7 +78,7 @@ const SECTIONS = {
       {
         title: '输出',
         rows: [
-          { key: 'audio.audioDevice', label: '音频设备', type: 'text', desc: 'auto 表示使用系统默认设备；也可填 mpv 设备名' },
+          { key: 'audio.audioDevice', label: '音频设备', type: 'text', desc: '自动读取 mpv 检测到的输出设备；auto 表示使用系统默认设备' },
           { key: 'audio.channels', label: '声道数', type: 'select', options: [['auto', '自动'], ['2', '立体声'], ['6', '5.1'], ['8', '7.1']] },
           { key: 'audio.volumeNormalize', label: '响度归一化', type: 'toggle', desc: '对音量较小的片源自动增益' }
         ]
@@ -102,7 +102,9 @@ const SECTIONS = {
         rows: [
           { key: 'subtitle.fontSize', label: '字幕字号', type: 'range', min: 12, max: 96, step: 1 },
           { key: 'subtitle.color', label: '字幕颜色', type: 'color' },
-          { key: 'subtitle.borderColor', label: '描边颜色', type: 'color' }
+          { key: 'subtitle.borderColor', label: '描边颜色', type: 'color' },
+          { key: 'subtitle.outlineSize', label: '描边粗细', type: 'range', min: 0, max: 10, step: 0.5, decimals: 1, desc: '0 为无描边；值越大轮廓越粗（mpv sub-border-size）' },
+          { key: 'subtitle.marginY', label: '字幕底部边距', type: 'range', min: 0, max: 200, step: 2, desc: '数值越大字幕离画面底部越远（mpv sub-margin-y，随画面高度缩放）' }
         ]
       }
     ]
@@ -305,6 +307,7 @@ class SettingsPanel {
       const amdBtn = this.body.querySelector('#btn-refresh-amd-frc');
       if (amdBtn) amdBtn.addEventListener('click', () => this.renderAmdFrcStatus());
     }
+    if (name === 'audio') this.renderAudioDevices(seq);
     if (name === 'external') {
       this.renderRendererStatus();
       const btn = this.body.querySelector('#btn-reapply-renderer');
@@ -325,6 +328,61 @@ class SettingsPanel {
         });
       }
     }
+  }
+
+  /** 音频设备：从 mpv 实际枚举的 audio-device-list 生成下拉框，避免用户手填设备名。 */
+  async renderAudioDevices(seq) {
+    const input = this.body.querySelector('[data-key="audio.audioDevice"]');
+    const control = input && input.closest('.setting-control');
+    if (!control) return;
+    let devices = [];
+    try {
+      const props = await this.api.getProps(['audio-device-list']);
+      if (Array.isArray(props && props['audio-device-list'])) devices = props['audio-device-list'];
+    } catch (e) { /* 读取失败时保留 auto + 当前值 */ }
+    if (seq !== undefined && seq !== this._renderSeq) return;
+    if (!this.body.contains(control)) return;
+    const cur = String(this.get(this.settings, 'audio.audioDevice') || 'auto');
+    const options = [['auto', '自动（系统默认）']];
+    const seen = new Set(['auto']);
+    for (const d of devices) {
+      const name = d && typeof d.name === 'string' ? d.name.trim() : '';
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const desc = d.description && String(d.description).trim() ? String(d.description).trim() : name;
+      options.push([name, desc]);
+    }
+    if (!seen.has(cur)) options.push([cur, `${cur}（自定义/当前）`]);
+    const currentLabel = (options.find(([v]) => v === cur) || ['', cur])[1];
+    control.innerHTML = `<div class="audio-device-field">
+      <div class="dd" data-key="audio.audioDevice">
+        <button type="button" class="dd-value" data-value="${escAttr(cur)}">${escHtml(currentLabel)}<span class="dd-arrow">▾</span></button>
+        <div class="dd-list hidden">${options.map(([v, label]) =>
+          `<button type="button" data-value="${escAttr(v)}" class="${v === cur ? 'selected' : ''}">${escHtml(label)}</button>`).join('')}</div>
+      </div>
+      <button type="button" class="mini-btn" data-audio-refresh="1" title="重新读取音频输出设备">刷新</button>
+    </div>`;
+    const dd = control.querySelector('.dd');
+    const valueBtn = dd.querySelector('.dd-value');
+    const list = dd.querySelector('.dd-list');
+    valueBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      document.querySelectorAll('.dd-list').forEach(l => { if (l !== list) l.classList.add('hidden'); });
+      list.classList.toggle('hidden');
+    });
+    list.querySelectorAll('button[data-value]').forEach(b => {
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        const v = b.dataset.value;
+        list.classList.add('hidden');
+        list.querySelectorAll('button').forEach(x => x.classList.toggle('selected', x === b));
+        valueBtn.innerHTML = `${escHtml(b.textContent)}<span class="dd-arrow">▾</span>`;
+        valueBtn.dataset.value = v;
+        this.set(this.settings, 'audio.audioDevice', v);
+      });
+    });
+    const refresh = control.querySelector('[data-audio-refresh]');
+    if (refresh) refresh.addEventListener('click', () => this.renderAudioDevices(seq));
   }
 
   /** 读取 mpv 当前实际生效的渲染器与硬解状态（而非仅显示配置值）。 */
